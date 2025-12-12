@@ -172,8 +172,8 @@ pub const F_GLOBAL_SEARCH: u32 = 0x0010; /* If feature not found in LangSys, loo
 pub const F_RANDOM: u32 = 0x0020; /* Randomly select a glyph from an AlternateSubstFormat1 subtable. */
 pub const F_PER_SYLLABLE: u32 = 0x0040; /* Contain lookup application to within syllable. */
 
-pub struct hb_ot_map_builder_t<'a> {
-    face: &'a hb_font_t<'a>,
+pub struct hb_ot_map_builder_t<'a, 'f, 'fd> {
+    face: &'a hb_font_t<'f, 'fd>,
     found_script: [bool; 2],
     script_index: [Option<u16>; 2],
     chosen_script: [Option<hb_tag_t>; 2],
@@ -206,9 +206,9 @@ struct stage_info_t {
 const GLOBAL_BIT_SHIFT: u32 = 8 * size_of::<u32>() as u32 - 1;
 const GLOBAL_BIT_MASK: hb_mask_t = 1 << GLOBAL_BIT_SHIFT;
 
-impl<'a> hb_ot_map_builder_t<'a> {
+impl<'a, 'f, 'fd> hb_ot_map_builder_t<'a, 'f, 'fd> {
     pub fn new(
-        face: &'a hb_font_t<'a>,
+        face: &'a hb_font_t<'f, 'fd>,
         script: Option<Script>,
         language: Option<&Language>,
     ) -> Self {

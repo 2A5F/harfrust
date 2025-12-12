@@ -10,6 +10,7 @@ A complete [harfbuzz](https://github.com/harfbuzz/harfbuzz) shaping algorithm po
 
 extern crate alloc;
 
+mod font_data_source;
 mod hb;
 
 #[cfg(feature = "std")]
@@ -21,6 +22,7 @@ pub(crate) type U32Set = digest_u32_set::DigestU32Set;
 
 pub use read_fonts::{types::Tag, FontRef};
 
+pub use font_data_source::*;
 pub use hb::buffer::{GlyphBuffer, GlyphInfo, GlyphPosition, UnicodeBuffer};
 pub use hb::common::{script, Direction, Feature, Language, Script, Variation};
 pub use hb::face::{hb_font_t as Shaper, ShaperBuilder, ShaperData, ShaperInstance};

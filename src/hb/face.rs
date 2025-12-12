@@ -1,5 +1,5 @@
 use read_fonts::types::{F2Dot14, Fixed, GlyphId};
-use read_fonts::{FontRef, TableProvider};
+use read_fonts::TableProvider;
 use smallvec::SmallVec;
 
 use super::aat::AatTables;
@@ -12,37 +12,41 @@ use super::ot_shape::{hb_ot_shape_context_t, shape_internal};
 use crate::hb::aat::AatCache;
 use crate::hb::buffer::hb_buffer_t;
 use crate::hb::tables::TableRanges;
-use crate::{script, Feature, GlyphBuffer, NormalizedCoord, ShapePlan, UnicodeBuffer, Variation};
+use crate::{
+    script, Feature, FontDataSource, GlyphBuffer, NormalizedCoord, ShapePlan, UnicodeBuffer,
+    Variation,
+};
 
 /// Data required for shaping with a single font.
-pub struct ShaperData {
-    table_ranges: TableRanges,
+pub struct ShaperData<'f, 'fd> {
+    table_ranges: TableRanges<'fd>,
     ot_cache: OtCache,
     aat_cache: AatCache,
     cmap_cache: cmap_cache_t,
+    font: &'f dyn FontDataSource<'fd>,
 }
 
-impl ShaperData {
+impl<'f, 'fd> ShaperData<'f, 'fd> {
     /// Creates new cached shaper data for the given font.
-    pub fn new(font: &FontRef) -> Self {
-        let ot_cache = OtCache::new(font);
-        let aat_cache = AatCache::new(font);
-        let table_ranges = TableRanges::new(font);
+    pub fn new(font: &'f dyn FontDataSource<'fd>) -> Self {
+        let ot_cache = OtCache::new(&font);
+        let aat_cache = AatCache::new(&font);
+        let table_ranges = TableRanges::new(&font);
         let cmap_cache = cmap_cache_t::new();
         Self {
             table_ranges,
             ot_cache,
             aat_cache,
             cmap_cache,
+            font,
         }
     }
 
     /// Returns a builder for constructing a new shaper with the given
     /// font.
-    pub fn shaper<'a>(&'a self, font: &FontRef<'a>) -> ShaperBuilder<'a> {
+    pub fn shaper<'d>(&'d self) -> ShaperBuilder<'d, 'f, 'fd> {
         ShaperBuilder {
             data: self,
-            font: font.clone(),
             instance: None,
             point_size: None,
         }
@@ -68,7 +72,7 @@ impl ShaperInstance {
     /// list of variation settings.
     ///
     /// The setting values are in user space and the order is insignificant.
-    pub fn from_variations<V>(font: &FontRef, variations: V) -> Self
+    pub fn from_variations<'a, V>(font: &impl TableProvider<'a>, variations: V) -> Self
     where
         V: IntoIterator,
         V::Item: Into<Variation>,
@@ -82,7 +86,10 @@ impl ShaperInstance {
     /// set of normalized coordinates.
     ///
     /// The sequence of coordinates is expected to be in axis order.
-    pub fn from_coords(font: &FontRef, coords: impl IntoIterator<Item = NormalizedCoord>) -> Self {
+    pub fn from_coords<'a>(
+        font: &impl TableProvider<'a>,
+        coords: impl IntoIterator<Item = NormalizedCoord>,
+    ) -> Self {
         let mut this = Self::default();
         this.set_coords(font, coords);
         this
@@ -90,7 +97,7 @@ impl ShaperInstance {
 
     /// Creates a new shaper instance for the given font using the variation
     /// position from the named instance at the specified index.
-    pub fn from_named_instance(font: &FontRef, index: usize) -> Self {
+    pub fn from_named_instance<'a>(font: &impl TableProvider<'a>, index: usize) -> Self {
         let mut this = Self::default();
         this.set_named_instance(font, index);
         this
@@ -102,7 +109,7 @@ impl ShaperInstance {
     }
 
     /// Resets the instance for the given font and variation settings.
-    pub fn set_variations<V>(&mut self, font: &FontRef, variations: V)
+    pub fn set_variations<'a, V>(&mut self, font: &impl TableProvider<'a>, variations: V)
     where
         V: IntoIterator,
         V::Item: Into<Variation>,
@@ -125,7 +132,11 @@ impl ShaperInstance {
     }
 
     /// Resets the instance for the given font and normalized coordinates.
-    pub fn set_coords(&mut self, font: &FontRef, coords: impl IntoIterator<Item = F2Dot14>) {
+    pub fn set_coords<'a>(
+        &mut self,
+        font: &impl TableProvider<'a>,
+        coords: impl IntoIterator<Item = F2Dot14>,
+    ) {
         self.coords.clear();
         if let Ok(fvar) = font.fvar() {
             let count = fvar.axis_count() as usize;
@@ -138,7 +149,7 @@ impl ShaperInstance {
 
     /// Resets the instance for the given font using the variation
     /// position from the named instance at the specified index.
-    pub fn set_named_instance(&mut self, font: &FontRef, index: usize) {
+    pub fn set_named_instance<'a>(&mut self, font: &impl TableProvider<'a>, index: usize) {
         self.coords.clear();
         if let Ok(fvar) = font.fvar() {
             if let Ok((axes, instance)) = fvar
@@ -155,7 +166,7 @@ impl ShaperInstance {
         }
     }
 
-    fn set_feature_variations(&mut self, font: &FontRef) {
+    fn set_feature_variations<'a>(&mut self, font: &impl TableProvider<'a>) {
         self.feature_variations = [None; 2];
         if self.coords.is_empty() {
             return;
@@ -178,18 +189,17 @@ impl ShaperInstance {
 }
 
 /// Builder type for constructing a [`Shaper`](crate::Shaper).
-pub struct ShaperBuilder<'a> {
-    data: &'a ShaperData,
-    font: FontRef<'a>,
-    instance: Option<&'a ShaperInstance>,
+pub struct ShaperBuilder<'d, 'f, 'fd> {
+    data: &'d ShaperData<'f, 'fd>,
+    instance: Option<&'fd ShaperInstance>,
     point_size: Option<f32>,
 }
 
-impl<'a> ShaperBuilder<'a> {
+impl<'d: 'f, 'f: 'fd, 'fd> ShaperBuilder<'d, 'f, 'fd> {
     /// Sets an optional instance for the shaper.
     ///
     /// This defines the variable font configuration.
-    pub fn instance(mut self, instance: Option<&'a ShaperInstance>) -> Self {
+    pub fn instance(mut self, instance: Option<&'fd ShaperInstance>) -> Self {
         self.instance = instance;
         self
     }
@@ -203,23 +213,22 @@ impl<'a> ShaperBuilder<'a> {
     }
 
     /// Builds the shaper with the current configuration.
-    pub fn build(self) -> crate::Shaper<'a> {
-        let font = self.font;
+    pub fn build(self) -> crate::Shaper<'f, 'fd> {
+        let font = self.data.font;
         let units_per_em = self.data.table_ranges.units_per_em;
-        let charmap = Charmap::new(&font, &self.data.table_ranges, &self.data.cmap_cache);
-        let glyph_metrics = GlyphMetrics::new(&font, &self.data.table_ranges);
+        let charmap = Charmap::new(&self.data.table_ranges, &self.data.cmap_cache);
+        let glyph_metrics = GlyphMetrics::new(&self.data.table_ranges);
         let (coords, feature_variations) = self
             .instance
             .map(|instance| (instance.coords(), instance.feature_variations))
             .unwrap_or_default();
         let ot_tables = OtTables::new(
-            &font,
             &self.data.ot_cache,
             &self.data.table_ranges,
             coords,
             feature_variations,
         );
-        let aat_tables = AatTables::new(&font, &self.data.aat_cache, &self.data.table_ranges);
+        let aat_tables = AatTables::new(&self.data.aat_cache, &self.data.table_ranges);
         hb_font_t {
             font,
             units_per_em,
@@ -234,17 +243,17 @@ impl<'a> ShaperBuilder<'a> {
 
 /// A configured shaper.
 #[derive(Clone)]
-pub struct hb_font_t<'a> {
-    pub(crate) font: FontRef<'a>,
+pub struct hb_font_t<'f, 'fd> {
+    pub(crate) font: &'f dyn FontDataSource<'fd>,
     pub(crate) units_per_em: u16,
     pub(crate) points_per_em: Option<f32>,
-    charmap: Charmap<'a>,
-    glyph_metrics: GlyphMetrics<'a>,
-    pub(crate) ot_tables: OtTables<'a>,
-    pub(crate) aat_tables: AatTables<'a>,
+    charmap: Charmap<'fd>,
+    glyph_metrics: GlyphMetrics<'fd>,
+    pub(crate) ot_tables: OtTables<'fd>,
+    pub(crate) aat_tables: AatTables<'fd>,
 }
 
-impl<'a> crate::Shaper<'a> {
+impl<'fd> crate::Shaper<'_, 'fd> {
     /// Returns font's units per EM.
     #[inline]
     pub fn units_per_em(&self) -> i32 {
@@ -252,7 +261,7 @@ impl<'a> crate::Shaper<'a> {
     }
 
     /// Returns the currently active normalized coordinates.
-    pub fn coords(&self) -> &'a [NormalizedCoord] {
+    pub fn coords(&self) -> &'fd [NormalizedCoord] {
         self.ot_tables.coords
     }
 
@@ -381,11 +390,11 @@ impl<'a> crate::Shaper<'a> {
         }
     }
 
-    pub(crate) fn glyph_names(&self) -> GlyphNames<'a> {
+    pub(crate) fn glyph_names(&self) -> GlyphNames<'fd> {
         GlyphNames::new(&self.font)
     }
 
-    pub(crate) fn layout_table(&self, table_index: TableIndex) -> Option<LayoutTable<'a>> {
+    pub(crate) fn layout_table(&self, table_index: TableIndex) -> Option<LayoutTable<'fd>> {
         match table_index {
             TableIndex::GSUB => self
                 .ot_tables
@@ -400,7 +409,9 @@ impl<'a> crate::Shaper<'a> {
         }
     }
 
-    pub(crate) fn layout_tables(&self) -> impl Iterator<Item = (TableIndex, LayoutTable<'a>)> + '_ {
+    pub(crate) fn layout_tables(
+        &self,
+    ) -> impl Iterator<Item = (TableIndex, LayoutTable<'fd>)> + '_ {
         TableIndex::iter().filter_map(move |idx| self.layout_table(idx).map(|table| (idx, table)))
     }
 }

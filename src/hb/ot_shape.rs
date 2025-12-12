@@ -23,12 +23,12 @@ use crate::{Direction, Feature, Language, Script};
 use core::ptr;
 use read_fonts::TableProvider;
 
-pub struct hb_ot_shape_planner_t<'a> {
-    pub face: &'a hb_font_t<'a>,
+pub struct hb_ot_shape_planner_t<'a, 'f, 'fd> {
+    pub face: &'a hb_font_t<'f, 'fd>,
     pub direction: Direction,
     pub script: Option<Script>,
     pub language: Option<Language>,
-    pub ot_map: hb_ot_map_builder_t<'a>,
+    pub ot_map: hb_ot_map_builder_t<'a, 'f, 'fd>,
     pub aat_map: AatMapBuilder,
     pub apply_morx: bool,
     pub script_zero_marks: bool,
@@ -36,9 +36,9 @@ pub struct hb_ot_shape_planner_t<'a> {
     pub shaper: &'static hb_ot_shaper_t,
 }
 
-impl<'a> hb_ot_shape_planner_t<'a> {
+impl<'a, 'f, 'fd> hb_ot_shape_planner_t<'a, 'f, 'fd> {
     pub fn new(
-        face: &'a hb_font_t<'a>,
+        face: &'a hb_font_t<'f, 'fd>,
         direction: Direction,
         script: Option<Script>,
         language: Option<&Language>,
@@ -266,14 +266,8 @@ impl<'a> hb_ot_shape_planner_t<'a> {
 
         // According to Ned, trak is applied by default for "modern fonts", as detected by presence of STAT table.
         // https://github.com/googlefonts/fontations/issues/1492
-        let apply_trak = self.face.font.trak().is_ok()
-            && self
-                .face
-                .font
-                .table_directory
-                .table_records()
-                .iter()
-                .any(|table| table.tag() == "STAT");
+        let font = &self.face.font;
+        let apply_trak = font.trak().is_ok() && font.stat().is_ok();
 
         let mut plan = hb_ot_shape_plan_t {
             direction: self.direction,
@@ -313,9 +307,9 @@ impl<'a> hb_ot_shape_planner_t<'a> {
     }
 }
 
-pub struct hb_ot_shape_context_t<'a> {
+pub struct hb_ot_shape_context_t<'a, 'f, 'fd> {
     pub plan: &'a hb_ot_shape_plan_t,
-    pub face: &'a hb_font_t<'a>,
+    pub face: &'a hb_font_t<'f, 'fd>,
     pub buffer: &'a mut hb_buffer_t,
     // Transient stuff
     pub target_direction: Direction,

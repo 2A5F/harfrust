@@ -17,15 +17,15 @@ impl GlyphInfo {
     );
 }
 
-pub struct hb_ot_shape_normalize_context_t<'a> {
+pub struct hb_ot_shape_normalize_context_t<'a, 'f, 'fd> {
     pub plan: &'a hb_ot_shape_plan_t,
     pub buffer: &'a mut hb_buffer_t,
-    pub face: &'a hb_font_t<'a>,
+    pub face: &'a hb_font_t<'f, 'fd>,
     pub decompose: DecomposeFn,
     pub compose: ComposeFn,
 }
 
-impl hb_ot_shape_normalize_context_t<'_> {
+impl hb_ot_shape_normalize_context_t<'_, '_, '_> {
     pub(crate) fn override_decompose_and_compose(
         &mut self,
         decompose: Option<DecomposeFn>,

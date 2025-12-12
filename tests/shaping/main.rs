@@ -120,7 +120,7 @@ pub fn shape(font_path: &str, text: &str, options: &str) -> String {
     let instance =
         (!variations.is_empty()).then(|| ShaperInstance::from_variations(&font, &variations));
     let shaper = data
-        .shaper(&font)
+        .shaper()
         .instance(instance.as_ref())
         .point_size(args.font_ptem)
         .build();

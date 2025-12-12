@@ -155,7 +155,7 @@ fn main() {
     let data = ShaperData::new(&font);
     let instance = ShaperInstance::from_variations(&font, &args.variations);
     let shaper = data
-        .shaper(&font)
+        .shaper()
         .instance(Some(&instance))
         .point_size(args.font_ptem)
         .build();

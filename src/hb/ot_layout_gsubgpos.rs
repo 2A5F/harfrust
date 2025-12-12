@@ -295,9 +295,9 @@ impl matcher_t {
 // we cannot copy this approach. Because of this, we basically create a new skipping iterator
 // when needed, and we do not have `init` method that exist in harfbuzz. This has a performance
 // cost, and makes backporting related changes very hard, but it seems unavoidable, unfortunately.
-pub struct skipping_iterator_t<'f, 'c, F> {
+pub struct skipping_iterator_t<'f, 'fd, 'c, F> {
     pub(crate) buffer: &'c mut hb_buffer_t,
-    face: &'c hb_font_t<'f>,
+    face: &'c hb_font_t<'f, 'fd>,
     matcher: &'c matcher_t,
     match_positions: &'c mut MatchPositions,
     buf_len: usize,
@@ -308,8 +308,8 @@ pub struct skipping_iterator_t<'f, 'c, F> {
     syllable: u8,
 }
 
-impl<'f, 'c> skipping_iterator_t<'f, 'c, fn(&mut GlyphInfo, u16) -> bool> {
-    pub fn new(ctx: &'c mut hb_ot_apply_context_t<'f>, context_match: bool) -> Self {
+impl<'f, 'fd, 'c> skipping_iterator_t<'f, 'fd, 'c, fn(&mut GlyphInfo, u16) -> bool> {
+    pub fn new(ctx: &'c mut hb_ot_apply_context_t<'_, 'f, 'fd>, context_match: bool) -> Self {
         Self::with_match_fn(ctx, context_match, None)
     }
 }
@@ -319,12 +319,12 @@ pub(crate) enum MatchSource {
     OutInfo,
 }
 
-impl<'f, 'c, F> skipping_iterator_t<'f, 'c, F>
+impl<'f, 'fd, 'c, F> skipping_iterator_t<'f, 'fd, 'c, F>
 where
     F: Fn(&mut GlyphInfo, u16) -> bool,
 {
     pub fn with_match_fn(
-        ctx: &'c mut hb_ot_apply_context_t<'f>,
+        ctx: &'c mut hb_ot_apply_context_t<'_, 'f, 'fd>,
         context_match: bool,
         match_fn: Option<F>,
     ) -> Self {
@@ -830,9 +830,9 @@ pub mod OT {
         true
     }
 
-    pub struct hb_ot_apply_context_t<'a> {
+    pub struct hb_ot_apply_context_t<'a, 'f, 'fd> {
         pub table_index: TableIndex,
-        pub face: &'a hb_font_t<'a>,
+        pub face: &'a hb_font_t<'f, 'fd>,
         pub buffer: &'a mut hb_buffer_t,
         lookup_mask: hb_mask_t,
         pub per_syllable: bool,
@@ -853,10 +853,10 @@ pub mod OT {
         pub(crate) match_positions: MatchPositions,
     }
 
-    impl<'a> hb_ot_apply_context_t<'a> {
+    impl<'a, 'f, 'fd> hb_ot_apply_context_t<'a, 'f, 'fd> {
         pub fn new(
             table_index: TableIndex,
-            face: &'a hb_font_t<'a>,
+            face: &'a hb_font_t<'f, 'fd>,
             buffer: &'a mut hb_buffer_t,
         ) -> Self {
             Self {

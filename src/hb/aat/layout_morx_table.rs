@@ -76,7 +76,7 @@ pub fn compile_flags(face: &hb_font_t, builder: &AatMapBuilder, map: &mut AatMap
 }
 
 // Chain::apply in harfbuzz
-pub fn apply<'a>(c: &mut AatApplyContext<'a>, map: &'a AatMap) -> Option<()> {
+pub fn apply<'a>(c: &mut AatApplyContext<'a, '_, '_>, map: &'a AatMap) -> Option<()> {
     c.buffer.unsafe_to_concat(None, None);
 
     c.setup_buffer_glyph_set();
@@ -398,7 +398,7 @@ fn drive<T: bytemuck::AnyBitPattern + FixedSize + core::fmt::Debug, Ctx: DriverC
     }
 }
 
-fn apply_subtable<'a>(kind: SubtableKind<'a>, ac: &mut AatApplyContext<'a>) {
+fn apply_subtable(kind: SubtableKind, ac: &mut AatApplyContext) {
     match kind {
         SubtableKind::Rearrangement(table) => {
             let mut c = RearrangementCtx { start: 0, end: 0 };

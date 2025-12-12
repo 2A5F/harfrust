@@ -120,26 +120,21 @@ criterion_group! {
 }
 criterion_main!(benches);
 
-struct HrTestState<'a> {
-    font: &'a harfrust::FontRef<'a>,
-    data: harfrust::ShaperData,
+struct HrTestState<'f, 'fd> {
+    data: harfrust::ShaperData<'f, 'fd>,
     _instance: Option<harfrust::ShaperInstance>,
 }
 
-impl<'a> HrTestState<'a> {
-    fn new(font: &'a harfrust::FontRef<'a>) -> Self {
+impl<'f: 'fd, 'fd> HrTestState<'f, 'fd> {
+    fn new(font: &'f harfrust::FontRef<'fd>) -> Self {
         let data = harfrust::ShaperData::new(font);
         Self {
-            font,
             data,
             _instance: None,
         }
     }
 
-    fn shaper(&self) -> harfrust::Shaper<'_> {
-        self.data
-            .shaper(self.font)
-            .instance(self._instance.as_ref())
-            .build()
+    fn shaper(&'f self) -> harfrust::Shaper<'f, 'fd> {
+        self.data.shaper().instance(self._instance.as_ref()).build()
     }
 }

@@ -34,9 +34,9 @@ pub(crate) fn get_class<T: bytemuck::AnyBitPattern + FixedSize>(
 ///
 /// See <https://github.com/harfbuzz/harfbuzz/blob/2c22a65f0cb99544c36580b9703a43b5dc97a9e1/src/hb-aat-layout-common.hh#L108>
 #[doc(alias = "hb_aat_apply_context_t")]
-pub struct AatApplyContext<'a> {
+pub struct AatApplyContext<'a, 'f, 'fd> {
     pub plan: &'a hb_ot_shape_plan_t,
-    pub face: &'a hb_font_t<'a>,
+    pub face: &'a hb_font_t<'f, 'fd>,
     pub buffer: &'a mut hb_buffer_t,
     pub has_glyph_classes: bool,
     pub range_flags: Option<&'a [RangeFlags]>,
@@ -50,10 +50,10 @@ pub struct AatApplyContext<'a> {
     pub(crate) start_end_safe_to_break: u64,
 }
 
-impl<'a> AatApplyContext<'a> {
+impl<'a, 'f, 'fd> AatApplyContext<'a, 'f, 'fd> {
     pub fn new(
         plan: &'a hb_ot_shape_plan_t,
-        face: &'a hb_font_t<'a>,
+        face: &'a hb_font_t<'f, 'fd>,
         buffer: &'a mut hb_buffer_t,
     ) -> Self {
         Self {
